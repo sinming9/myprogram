@@ -420,6 +420,15 @@ def 시세_조회(티커: str, 시장: str, 기준전: str = None) -> dict:
             짝 = [(t, v) for t, v in 짝
                  if (datetime(1970, 1, 1) + timedelta(seconds=t + _시차))
                  .date().isoformat() < 기준전]
+            # ★ 미국장은 한국 06:00(겨울)·05:00(여름)에 끝납니다. 그 무렵 돌면
+            #   '어제(미국 날짜)' 봉이 아직 장중일 수 있어, 정규장이 끝나기
+            #   전이면 그 봉을 빼고 그 전 종가를 씁니다.
+            정규 = ((데이터.get("meta") or {}).get("currentTradingPeriod") or {}).get("regular") or {}
+            끝시각 = int(정규.get("end") or 0)
+            if 짝 and 끝시각 and datetime.now().timestamp() < 끝시각:
+                장날 = (datetime(1970, 1, 1) + timedelta(seconds=끝시각 + _시차)).date()
+                if (datetime(1970, 1, 1) + timedelta(seconds=짝[-1][0] + _시차)).date() == 장날:
+                    짝 = 짝[:-1]
             if not 짝:
                 오류.append(f"{후보}: {기준전} 전 종가 없음")
                 continue

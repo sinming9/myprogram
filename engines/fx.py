@@ -162,6 +162,44 @@ def _야후_시리즈(symbol, start, end) -> pd.Series:
     return s.sort_index()
 
 
+def 시각값(symbol: str, 기준시각: datetime, 배수: float = 1.0, 일수: int = 10) -> dict:
+    """정해진 시각(예: 한국 06:30)의 값과 **전날 같은 시각**의 값 — 5분봉으로.
+
+    {"값", "시각", "전값", "전시각"}  (시각은 기준시각과 같은 시간대의 datetime)
+    그 시각에 봉이 없으면(주말·휴장) 그보다 앞선 마지막 봉을 씁니다. 실제로
+    어느 시각의 값인지는 '시각' 에 남으므로 메시지에서 날짜를 붙일 수 있습니다.
+    ★ 2026-12-08: '06:30 기준' 요청. 일봉의 마지막 값은 조회한 순간의 값이라
+      실행이 몇 시간 밀리면 숫자가 바뀌었습니다. 5분봉에서 시각으로 고르면
+      언제 실행해도 같은 값입니다(야후 5분봉은 최근 60일까지).
+    """
+    import json
+    import urllib.parse
+    import urllib.request
+    url = (f"https://query1.finance.yahoo.com/v8/finance/chart/"
+           f"{urllib.parse.quote(symbol)}?range={int(일수)}d&interval=5m")
+    요청 = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(요청, timeout=15) as resp:
+        js = json.loads(resp.read().decode("utf-8"))
+    결과 = ((js.get("chart") or {}).get("result") or [None])[0]
+    if not 결과 or not 결과.get("timestamp"):
+        raise ValueError(f"{symbol}: 5분봉 응답이 비어 있습니다")
+    종가 = ((결과.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+    짝 = [(t, v) for t, v in zip(결과["timestamp"], 종가) if v is not None]
+    시간대 = 기준시각.tzinfo
+
+    def 그때(목표):
+        끝 = 목표.timestamp()
+        앞 = [(t, v) for t, v in 짝 if t <= 끝]
+        if not 앞:
+            raise ValueError(f"{symbol}: {목표:%m/%d %H:%M} 이전 자료가 없습니다")
+        t, v = 앞[-1]
+        return float(v) * 배수, datetime.fromtimestamp(t, 시간대)
+
+    값, 시각 = 그때(기준시각)
+    전값, 전시각 = 그때(기준시각 - timedelta(days=1))
+    return {"값": 값, "시각": 시각, "전값": 전값, "전시각": 전시각}
+
+
 def 묵은날수(시리즈, 오늘=None) -> int:
     """마지막 자료가 오늘보다 며칠 전인지."""
     오늘 = pd.Timestamp(오늘 or datetime.today()).normalize()
