@@ -854,4 +854,41 @@ def 브리핑_만들기(자료: dict, 오늘날짜: str = None) -> tuple:
         결산 = 결산_줄(자료)
         if 결산:
             본문 += "\n\n" + "\n".join(결산)
+    운세 = 운세_줄(자료.get("운세"), 오늘날짜)
+    if 운세:                                   # 모든 판 맨 아래
+        본문 += "\n\n" + "\n".join(운세)
     return 본문, 모드
+
+
+def 운세_줄(운세, 오늘날짜) -> list:
+    """🔮 오늘의 운세 — 한 사람당 머리 + 띠 + 생년 + 별자리 (4줄 안팎).
+    운세 자료가 아예 없으면(설정 꺼짐) 빈 목록, 조회 실패는 그 칸만 '조회 실패'."""
+    if 운세 is None:
+        return []
+    d = date.fromisoformat(오늘날짜)
+    줄 = [f"🔮 <b>오늘의 운세</b> ({d.month}/{d.day})"]
+    사람들 = (운세 or {}).get("사람들")
+    if not 사람들:
+        return 줄 + ["　조회 실패"]
+    from engines.fortune import 줄이기
+
+    def 칸(글, 날짜):
+        if not 글:
+            return "조회 실패"
+        덧 = ""
+        if 날짜 and 날짜 != 오늘날짜:                    # 묵은 운세면 날짜를 밝힘
+            덧 = f" ({_짧은날(날짜)} 운세)"
+        return _안전(줄이기(글)) + 덧
+
+    for p in 사람들:
+        줄.append("")
+        if p.get("오류") and not p.get("띠"):
+            줄.append(f"{p.get('아이콘', '👤')} {_안전(p.get('이름'))} · 조회 실패")
+            continue
+        줄.append(f"{p['아이콘']} <b>{_안전(p['이름'])}</b> "
+                 f"({p['해'] % 100:02d}년생 {p['띠']} · {p['별자리']})")
+        줄.append(f"· 띠: {칸(p.get('띠운세'), p.get('띠날짜'))}")
+        if p.get("생년운세"):
+            줄.append(f"· {p['해'] % 100:02d}년생: {_안전(줄이기(p['생년운세']))}")
+        줄.append(f"· 별자리: {칸(p.get('별운세'), p.get('별날짜'))}")
+    return 줄
