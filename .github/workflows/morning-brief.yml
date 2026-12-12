@@ -142,7 +142,8 @@ jobs:
       # ★ 2026-12-03: 06:50 → 06:00,  2026-12-08: 06:00 → 07:00 (사용자 요청)
       #   값은 모두 06:30 기준이라, 06:30 전에 조회하지 않도록 07:00 까지 기다립니다.
       - name: 07:00 까지 기다리기
-        if: github.event_name == 'schedule'
+        # 바깥 예약 호출(auto)도 똑같이 기다립니다 — 06:55 에 불러 07:00 에 보냄
+        if: github.event_name == 'schedule' || inputs.auto
         timeout-minutes: 150
         run: |
           now=$(date +%s)
@@ -168,7 +169,9 @@ jobs:
           # (바깥 예약 호출 auto=true 는 검사를 그대로 합니다 — 중복 방지)
           FORCE: ${{ github.event_name == 'workflow_dispatch' && !inputs.auto && '1' || '' }}
           # 예약 실행인지 — 자정을 넘겨 밀린 예약이 다음 날 몫을 가로채지 않게
-          RUN_EVENT: ${{ github.event_name }}
+          # 바깥 예약 호출(auto)도 예약으로 봅니다 — 새벽 4시 전에 불리면
+          # (테스트 실행 등) 보내지 않아서, 아침 몫을 미리 써버리지 않습니다.
+          RUN_EVENT: ${{ (github.event_name == 'schedule' || inputs.auto) && 'schedule' || github.event_name }}
         run: python scripts/morning_brief.py
 
       # ----------------------------------------------------------------
